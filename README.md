@@ -4,9 +4,9 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
 
 ## Run locally (Windows PowerShell)
     cd nivaranai
-    copy .env.example .env      # optional; set AUTH_SECRET
-    $env:AUTH_SECRET="long-random-string"; npm start
+    copy .env.example .env      # optional for local demo
     # open http://localhost:8080   login: officer@nivaran.demo / Demo@1234 (admin@, viewer@ too)
+    # Local defaults are for development only; set AUTH_SECRET and DEMO_PASSWORD in production.
     npm test
 
 ## GitHub
@@ -17,7 +17,7 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
     gcloud auth login; gcloud config set project <PROJECT_ID>
     gcloud services enable run.googleapis.com cloudbuild.googleapis.com
     gcloud run deploy nivaranai --source . --region asia-south1 --allow-unauthenticated --set-env-vars AUTH_SECRET=<random>,DEMO_PASSWORD=<strong-password>
-Use Secret Manager for secrets in production. Cloud Run disk is ephemeral: data resets to the seed on cold start (swap `load/save` for Firestore/Cloud SQL for durability).
+Production requires `AUTH_SECRET` (random, at least 32 characters) and `DEMO_PASSWORD` (unique, at least 12 characters); the app refuses to start without them. Never commit real secrets. Use Secret Manager (or your host's secret environment settings). Cloud Run disk is ephemeral: data resets to the seed on cold start (swap `load/save` for Firestore/Cloud SQL for durability).
 
 ## Honest limits
 Rule-based NLP (no external AI); radar and simulator are labelled simulated; image analysis is demo mode (no vision model); duplicate matching is token-overlap and does not link Hindi to English.
