@@ -14,7 +14,7 @@ t.test('citizen sees only their own complaints and cannot access analytics',asyn
  const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'citizen@nivaran.demo',password:'Demo@1234'})})).json(),h={Authorization:'Bearer '+l.token,'Content-Type':'application/json'};
  a.equal((await fetch(base+'/api/summary',{headers:h})).status,403);
  a.equal((await fetch(base+'/api/actions',{headers:h})).status,403);
- a.equal((await fetch(base+'/api/clusters',{headers:h})).status,403);
+ const clusters=await(await fetch(base+'/api/clusters',{headers:h})).json();a.ok(clusters.length&&clusters.every(c=>c.department==='Water Supply'));
  a.equal((await fetch(base+'/api/report.csv',{headers:h})).status,403);
  const created=await fetch(base+'/api/complaints',{method:'POST',headers:h,body:JSON.stringify({district:'Bhopal',ward:'Ward 12 Arera Colony',text:'No water supply for 3 days, pipeline pressure is very low'})});
  a.equal(created.status,200);const c=await created.json();a.equal(c.createdBy,'citizen@nivaran.demo');
@@ -40,7 +40,7 @@ t.test('CSV cells quote delimiters and escape embedded quotes',()=>{a.equal(csvC
 t.test('CSV cells neutralize spreadsheet formula prefixes',()=>{for(const value of ['=1+1','+SUM(A1:A2)','-2+3','@SUM(A1)','  =cmd'])a.ok(csvCell(value).startsWith('\"\''));a.equal(csvCell('Bhopal'),'\"Bhopal\"')});
 
 t.test('invalid calendar dates are rejected',async()=>{const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test fix',deadline:'2026-02-31'}});a.equal(r.status,400)});
-t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/report.csv');a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\/csv/)});
+t.test('CSV report has formula-safe cells',async()=>{const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'admin@nivaran.demo',password:'Demo@1234'})})).json();const r=await fetch(base+'/api/report.csv',{headers:{Authorization:'Bearer '+l.token}});a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\/csv/)});
 
 t.test('action rejects non-finite or excessive costs',async()=>{for(const cost of ['Infinity',-1,1000001]){const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test cost',costLakh:cost}});a.equal(r.status,400)}});
 t.test('API rejects non-JSON request bodies',async()=>{const r=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'});a.equal(r.status,415)});
