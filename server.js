@@ -1,6 +1,9 @@
 'use strict';
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const PORT=+process.env.PORT||8080,SECRET=process.env.AUTH_SECRET||crypto.randomBytes(24).toString('hex');
+const PORT=+process.env.PORT||8080,IS_PROD=process.env.NODE_ENV==='production'||process.env.RENDER==='true';
+if(IS_PROD&&(!process.env.AUTH_SECRET||process.env.AUTH_SECRET.length<32))throw new Error('AUTH_SECRET must be set to a random value of at least 32 characters in production.');
+if(IS_PROD&&(!process.env.DEMO_PASSWORD||process.env.DEMO_PASSWORD.length<12))throw new Error('DEMO_PASSWORD must be set to at least 12 characters in production.');
+const SECRET=process.env.AUTH_SECRET||crypto.randomBytes(32).toString('hex');
 const DIR=process.env.DATA_DIR||path.join(__dirname,'data'),DBF=path.join(DIR,'db.json'),DAY=864e5;
 // ---- SYNTHETIC DEMO DATA ONLY. Not CM Helpline or any government database. ----
 const LOC=[['Bhopal','Ward 12 Arera Colony',60000],['Bhopal','Ward 31 Old City',45000],['Indore','Ward 5 Vijay Nagar',70000],['Indore','Ward 22 Rajwada',50000],['Gwalior','Ward 9 Morar',40000],['Jabalpur','Ward 14 Adhartal',38000],['Sagar','Ward 3 Civil Lines',30000],['Ujjain','Ward 18 Freeganj',35000]];
@@ -33,10 +36,10 @@ function seed(){const r=rng(42),now=Date.now(),cs=[],cats=Object.keys(CATS),hot=
  const a=(i,k,iv,o,cost,st,d,f)=>({id:'ACT-'+i,clusterKey:k,intervention:iv,owner:o,costLakh:cost,status:st,createdAt:new Date(now-(d||0)*DAY).toISOString(),completedAt:st==='Done'?new Date(now-d*DAY).toISOString():null,feedback:f||''});
  return{complaints:cs,actions:[a(1,'Gwalior|Ward 9 Morar|Sanitation','Add collection route + transfer bins','SWM Officer, Gwalior (demo)',4,'Done',50,'Ward committee confirmed route (demo)'),a(2,'Indore|Ward 5 Vijay Nagar|Roads','Surface patching','PWD Engineer, Indore (demo)',2,'Done',45,'Closed after patching (demo)'),a(3,'Bhopal|Ward 12 Arera Colony|Water','Fix pump/valve schedule','Water Dept, Bhopal (demo)',3,'Planned',0)]}}
 function migrate(){db.complaints.forEach(c=>{c.history=c.history||[{at:c.createdAt,by:'seed',event:'Registered'}]});db.actions.forEach(a=>{a.department=a.department||'';a.deadline=a.deadline||null;a.verified=!!a.verified})}
-function load(){try{db=JSON.parse(fs.readFileSync(DBF,'utf8'))}catch{db=seed()}migrate();markRepeat()}
-function save(){try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(DBF,JSON.stringify(db))}catch(e){console.error('save failed',e.message)}}
-function markRepeat(){const s=[...db.complaints].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));
- s.forEach((c,i)=>{c.repeat=s.slice(0,i).some(p=>p.ward===c.ward&&p.category===c.category&&new Date(c.createdAt)-new Date(p.createdAt)<60*DAY)})}
+function load(){try{db=JSON.parse(fs.readFileSync(DBF,'utf8'))}catch(e){if(e.code!=='ENOENT')throw new Error('Database file is unreadable or invalid; refusing to overwrite it: '+e.message);db=seed()}if(!db||!Array.isArray(db.complaints)||!Array.isArray(db.actions))throw new Error('Database file has an invalid structure.');migrate();markRepeat()}
+function save(){fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(DBF,JSON.stringify(db),{mode:0o600})}
+function markRepeat(){const s=[...db.complaints].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)),latest=new Map();
+ for(const c of s){const k=c.ward+'|'+c.category,at=+new Date(c.createdAt),prev=latest.get(k);c.repeat=Number.isFinite(at)&&prev!==undefined&&at-prev<60*DAY;if(Number.isFinite(at))latest.set(k,at)}}
 // ---- intelligence ----
 const age=c=>Date.now()-+new Date(c.createdAt),ck=c=>`${c.district}|${c.ward}|${c.category}`;
 function clusters(){const m={};db.complaints.forEach(c=>(m[ck(c)]=m[ck(c)]||[]).push(c));
@@ -87,6 +90,7 @@ const verify=t=>{try{const[b,s]=t.split('.'),e=crypto.createHmac('sha256',SECRET
 const salt=crypto.randomBytes(8),H=p=>crypto.scryptSync(String(p),salt,32),PH=H(process.env.DEMO_PASSWORD||'Demo@1234');
 const USERS={'admin@nivaran.demo':['admin','District Collector (demo)'],'officer@nivaran.demo':['officer','Field Officer (demo)'],'viewer@nivaran.demo':['viewer','Analyst (demo)']};
 const tries=new Map();
+function validDateOnly(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00.000Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s}
 // ---- routes ----
 const R=[],on=(m,p,role,f)=>R.push([m,new RegExp('^'+p+'$'),role,f]);
 const W=['officer','admin'];
@@ -114,7 +118,7 @@ on('PATCH','/api/complaints/([\\w-]+)',W,({body,m,user})=>{const c=db.complaints
  if(body.text!==undefined){const t=String(body.text).trim();if(t.length<10||t.length>1000)throw bad(400,'Description must be 10-1000 characters');h('Description edited');c.text=t}
  markRepeat();save();return c});
 on('GET','/api/actions','any',()=>db.actions);
-on('POST','/api/actions',W,({body,user})=>{find(body.clusterKey);const iv=String(body.intervention||'').trim();if(iv.length<3)throw bad(400,'intervention required');const dl=body.deadline||null;if(dl&&(!/^\d{4}-\d{2}-\d{2}$/.test(dl)||isNaN(+new Date(dl))))throw bad(400,'deadline must be YYYY-MM-DD');
+on('POST','/api/actions',W,({body,user})=>{find(body.clusterKey);const iv=String(body.intervention||'').trim();if(iv.length<3)throw bad(400,'intervention required');const dl=body.deadline||null;if(dl&&!validDateOnly(dl))throw bad(400,'deadline must be a real calendar date in YYYY-MM-DD format');
  const a={id:'ACT-'+(db.actions.length+1),clusterKey:body.clusterKey,intervention:iv,owner:String(body.owner||user.u),department:String(body.department||'').slice(0,80),deadline:dl,costLakh:Math.max(0,+body.costLakh||0),status:'Planned',verified:false,createdAt:new Date().toISOString(),completedAt:null,feedback:''};db.actions.push(a);save();return a});
 on('PATCH','/api/actions/([\\w-]+)',W,({body,m})=>{const a=db.actions.find(x=>x.id===m[1]);if(!a)throw bad(404,'Not found');if(body.status){if(!['Planned','In Progress','Done'].includes(body.status))throw bad(400,'Invalid status');a.status=body.status;a.completedAt=body.status==='Done'?new Date().toISOString():null;if(body.status!=='Done')a.verified=false}
  if(typeof body.verified==='boolean'){if(body.verified&&a.status!=='Done')throw bad(400,'Only completed actions can be verified');a.verified=body.verified}if(typeof body.feedback==='string')a.feedback=body.feedback.slice(0,500);save();return a});
@@ -126,12 +130,13 @@ on('POST','/api/evidence','any',({body,user})=>{const u=String(body.dataUrl||'')
 function csvCell(value){const s=String(value??'');const safe=/^[\\s]*[=+\\-@]/.test(s)?"'"+s:s;return '"'+safe.replace(/"/g,'""')+'"'}
 on('GET','/api/report.csv','any',()=>({csv:[['id','district','ward','category','department','severity','status','repeat','createdAt'].map(csvCell).join(','),...db.complaints.map(c=>[c.id,c.district,c.ward,c.category,c.department,c.severity,c.status,c.repeat,c.createdAt].map(csvCell).join(','))].join('\n')}));
 const INDEX=()=>fs.readFileSync(path.join(__dirname,'public','index.html'));
-const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://x'),send=(c,b,t='application/json')=>{res.writeHead(c,{'Content-Type':t+'; charset=utf-8','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self';style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;img-src 'self' data: https://*.tile.openstreetmap.org;connect-src 'self'"});res.end(b)};
+const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://x'),send=(c,b,t='application/json')=>{res.writeHead(c,{'Content-Type':t+'; charset=utf-8','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'strict-origin-when-cross-origin','Permissions-Policy':'camera=(), geolocation=(), microphone=(self)','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self';base-uri 'self';form-action 'self';frame-ancestors 'none';object-src 'none';style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;img-src 'self' data: https://*.tile.openstreetmap.org;connect-src 'self'"});res.end(b)};
  const fail=e=>{if(!e.status)console.error(e);send(e.status||500,JSON.stringify({error:e.status?e.message:'Server error'}))};if(u.pathname==='/voice.js')return send(200,fs.readFileSync(path.join(__dirname,'public','voice.js')),'text/javascript');if(!u.pathname.startsWith('/api/'))return send(200,INDEX(),'text/html');
- let raw='';req.on('data',d=>{raw+=d;if(raw.length>5e6)req.destroy()});req.on('end',()=>{try{
+ let raw='',tooLarge=false;req.on('data',d=>{if(tooLarge)return;raw+=d;if(Buffer.byteLength(raw)>5e6){tooLarge=true;send(413,JSON.stringify({error:'Request body too large (maximum 5 MB)'}));req.resume()}});req.on('end',()=>{if(tooLarge)return;try{
+  if(raw&&(!req.headers['content-type']||!req.headers['content-type'].toLowerCase().includes('application/json')))throw bad(415,'Content-Type must be application/json');
   for(const[m,re,role,f]of R){const mm=re.exec(u.pathname);if(m!==req.method||!mm)continue;let user=null;
-   if(role){const h=req.headers.authorization||'';user=verify(h.slice(7));if(!user)throw bad(401,'Login required');user.role=user.r;if(role!=='any'&&!role.includes(user.r))throw bad(403,'Your role cannot do this')}
-   let body={};if(raw){try{body=JSON.parse(raw)}catch{throw bad(400,'Invalid JSON')}}
+   if(role){const h=req.headers.authorization||'';user=/^Bearer\s+\S+$/i.test(h)?verify(h.replace(/^Bearer\s+/i,'')):null;if(!user)throw bad(401,'Login required');user.role=user.r;if(role!=='any'&&!role.includes(user.r))throw bad(403,'Your role cannot do this')}
+   let body={};if(raw){try{body=JSON.parse(raw)}catch{throw bad(400,'Invalid JSON')}if(!body||typeof body!=='object'||Array.isArray(body))throw bad(400,'JSON body must be an object')}
    Promise.resolve().then(()=>f({body,q:u.searchParams,user,m:mm,ip:req.socket.remoteAddress})).then(out=>out&&out.csv?send(200,out.csv,'text/csv'):send(200,JSON.stringify(out))).catch(fail);return}
   throw bad(404,'Not found')}catch(e){fail(e)}})});
 load();
