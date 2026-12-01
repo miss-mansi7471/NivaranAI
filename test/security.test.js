@@ -108,3 +108,14 @@ test('HTTP server applies bounded request, header and keep-alive limits', () => 
   assert.equal(server.maxHeadersCount, 100);
   assert.equal(server.maxRequestsPerSocket, 1_000);
 });
+
+test('signup rate limit blocks repeated attempts from one client', async () => {
+  const attempts = [];
+  for (let i = 0; i < 6; i++) {
+    attempts.push(await json('/api/signup', JSON.stringify({
+      name: 'Rate Test', email: 'rate-' + i + '@example.test', password: 'StrongPass123'
+    })));
+  }
+  assert.deepEqual(attempts.map(response => response.status), [200, 200, 200, 200, 200, 429]);
+});
+
