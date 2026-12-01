@@ -26,6 +26,7 @@ t.test('department officer is restricted to department complaints',async()=>{
  a.equal(l.user.department,'Water Supply');const r=await fetch(base+'/api/complaints',{headers:h}),list=await r.json();a.ok(list.length);a.ok(list.every(c=>c.department==='Water Supply'));
  a.equal((await fetch(base+'/api/clusters',{headers:h})).status,403);
  a.equal((await fetch(base+'/api/summary',{headers:h})).status,403);
+ const clusters=await(await fetch(base+'/api/clusters',{headers:h})).json();a.ok(clusters.length&&clusters.every(c=>c.department==='Water Supply'));
  a.equal((await fetch(base+'/api/analyze',{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify({text:'तीन दिन से पानी नहीं आ रहा'})})).status,200);
 });
 t.test('complaint validation',async()=>a.equal((await call('/api/complaints',{method:'POST',body:{text:'short'}})).status,400));
