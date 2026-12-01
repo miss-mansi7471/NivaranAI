@@ -10,7 +10,8 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
 
 ## Demo roles
 - `admin@nivaran.demo` — district-wide overview and system operations.
-- `department@nivaran.demo` — Water Supply department workspace and assigned complaints.
+- `department@nivaran.demo` — Water Supply department workspace, complaints, analysis and action tracking; district-wide intelligence is restricted to Admin/Analyst.
+- Field Officer sees complaint operations, evidence, map and action tracking; Citizen sees only their own complaint services.
 - `officer@nivaran.demo` — field operations, complaint updates and evidence linking.
 - `citizen@nivaran.demo` — submit complaints and track only complaints created by that account.
 - `viewer@nivaran.demo` — read-only analyst workspace.
