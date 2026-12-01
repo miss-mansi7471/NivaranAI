@@ -37,7 +37,7 @@ function seed(){const r=rng(42),now=Date.now(),cs=[],cats=Object.keys(CATS),hot=
  return{complaints:cs,actions:[a(1,'Gwalior|Ward 9 Morar|Sanitation','Add collection route + transfer bins','SWM Officer, Gwalior (demo)',4,'Done',50,'Ward committee confirmed route (demo)'),a(2,'Indore|Ward 5 Vijay Nagar|Roads','Surface patching','PWD Engineer, Indore (demo)',2,'Done',45,'Closed after patching (demo)'),a(3,'Bhopal|Ward 12 Arera Colony|Water','Fix pump/valve schedule','Water Dept, Bhopal (demo)',3,'Planned',0)]}}
 function migrate(){db.complaints.forEach(c=>{c.history=c.history||[{at:c.createdAt,by:'seed',event:'Registered'}]});db.actions.forEach(a=>{a.department=a.department||'';a.deadline=a.deadline||null;a.verified=!!a.verified})}
 function load(){try{db=JSON.parse(fs.readFileSync(DBF,'utf8'))}catch(e){if(e.code!=='ENOENT')throw new Error('Database file is unreadable or invalid; refusing to overwrite it: '+e.message);db=seed()}if(!db||!Array.isArray(db.complaints)||!Array.isArray(db.actions))throw new Error('Database file has an invalid structure.');migrate();markRepeat()}
-function save(){fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(DBF,JSON.stringify(db),{mode:0o600})}
+function save(){fs.mkdirSync(DIR,{recursive:true});const tmp=DBF+'.tmp-'+process.pid;try{fs.writeFileSync(tmp,JSON.stringify(db),{mode:0o600});fs.renameSync(tmp,DBF)}catch(e){try{fs.unlinkSync(tmp)}catch{}throw e}}
 function markRepeat(){const s=[...db.complaints].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt)),latest=new Map();
  for(const c of s){const k=c.ward+'|'+c.category,at=+new Date(c.createdAt),prev=latest.get(k);c.repeat=Number.isFinite(at)&&prev!==undefined&&at-prev<60*DAY;if(Number.isFinite(at))latest.set(k,at)}}
 // ---- intelligence ----
@@ -89,12 +89,13 @@ const sign=d=>{const b=Buffer.from(JSON.stringify(d)).toString('base64url');retu
 const verify=t=>{try{const[b,s]=t.split('.'),e=crypto.createHmac('sha256',SECRET).update(b).digest('base64url');if(s.length!==e.length||!crypto.timingSafeEqual(Buffer.from(s),Buffer.from(e)))return null;const d=JSON.parse(Buffer.from(b,'base64url'));return d.exp>Date.now()?d:null}catch{return null}};
 const salt=crypto.randomBytes(8),H=p=>crypto.scryptSync(String(p),salt,32),PH=H(process.env.DEMO_PASSWORD||'Demo@1234');
 const USERS={'admin@nivaran.demo':['admin','District Collector (demo)'],'officer@nivaran.demo':['officer','Field Officer (demo)'],'viewer@nivaran.demo':['viewer','Analyst (demo)']};
-const tries=new Map();
+const tries=new Map(),analysisTries=new Map();
+function rateLimited(map,key,max,windowMs){const now=Date.now();let entry=map.get(key);if(!entry||now>=entry.resetAt){entry={count:0,resetAt:now+windowMs};map.set(key,entry)}entry.count++;if(map.size>5000)for(const[k,v]of map)if(now>=v.resetAt)map.delete(k);return entry.count>max}
 function validDateOnly(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00.000Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===s}
 // ---- routes ----
 const R=[],on=(m,p,role,f)=>R.push([m,new RegExp('^'+p+'$'),role,f]);
 const W=['officer','admin'];
-on('POST','/api/login',null,({body,ip})=>{const n=(tries.get(ip)||0)+1;tries.set(ip,n);setTimeout(()=>tries.delete(ip),3e5).unref();if(n>10)throw bad(429,'Too many attempts. Try later.');
+on('POST','/api/login',null,({body,ip})=>{if(rateLimited(tries,String(ip||'unknown'),10,5*60*1000))throw bad(429,'Too many attempts. Try later.');
  const u=USERS[String(body.email||'').toLowerCase()],ok=crypto.timingSafeEqual(H(body.password||''),PH);if(!u||!ok)throw bad(401,'Invalid credentials');return{token:sign({u:body.email,r:u[0],exp:Date.now()+8*36e5}),user:{email:body.email,role:u[0],name:u[1]}}});
 on('GET','/api/health',null,()=>({ok:true,gemini:!!process.env.GEMINI_API_KEY,storage:'local-json-file'}));
 on('GET','/api/summary','any',()=>summary());on('GET','/api/loop','any',()=>loop());on('GET','/api/clusters','any',()=>clusters());on('GET','/api/radar','any',()=>radar());on('GET','/api/priority','any',({q})=>priority({district:q.get('district')||undefined,ward:q.get('ward')||undefined,category:q.get('category')||undefined}));on('GET','/api/quality','any',()=>qualityPlus());on('GET','/api/map','any',mapRoute);
@@ -104,7 +105,7 @@ on('POST','/api/simulate','any',({body})=>simulate(body.clusterKey,body));
 const analyzeRule=({body})=>{const t=String(body.text||'').trim();if(t.length<5||t.length>1000)throw bad(400,'text must be 5-1000 characters');const a=analyze(t),tk=tok(t);
  const dup=db.complaints.filter(c=>(!a.category||c.category===a.category)&&(!body.district||c.district===body.district)).map(c=>({id:c.id,ward:c.ward,text:c.text,similarity:+jac(tk,tok(c.text)).toFixed(2)})).filter(x=>x.similarity>=.4).sort((a,b)=>b.similarity-a.similarity).slice(0,3).map(x=>({...x,type:x.similarity>=.7?'duplicate':'near-duplicate'}));
  return{...a,duplicates:dup,limits:'Token-overlap matching: Hindi and English phrasings of the same issue are NOT matched to each other.'}};
-on('POST','/api/analyze','any',async ctx=>{const r=analyzeRule(ctx),g=await gemini(String(ctx.body.text||'').trim()),cat=g?g.category:r.category,fx=cat&&CATS[cat].fix[0][0],n=cat?db.complaints.filter(c=>c.category===cat&&age(c)<28*DAY&&(!ctx.body.district||c.district===ctx.body.district)).length:0;
+on('POST','/api/analyze','any',async ctx=>{if(rateLimited(analysisTries,String(ctx.ip||'unknown')+'|'+ctx.user.u,30,5*60*1000))throw bad(429,'Analysis limit reached. Try again in a few minutes.');const r=analyzeRule(ctx),g=await gemini(String(ctx.body.text||'').trim()),cat=g?g.category:r.category,fx=cat&&CATS[cat].fix[0][0],n=cat?db.complaints.filter(c=>c.category===cat&&age(c)<28*DAY&&(!ctx.body.district||c.district===ctx.body.district)).length:0;
  return{...r,...(g?{category:cat,department:CATS[cat].dept,severity:g.severity,summary:g.summary}:{}),source:g?'gemini':'rule-based',sourceNote:g?'Classified by Gemini (the complaint text was sent to Google). Duplicates and repeat risk remain rule-based.':process.env.GEMINI_API_KEY?'Gemini is configured but was unavailable; rule-based result shown.':'Rule-based keyword analysis. Gemini is not configured.',
   rootCause:(g&&g.rootCause)||(r.causes[0]&&r.causes[0].cause)||null,preventiveAction:fx||null,repeatRisk:cat?`${n} similar complaints in the last 28 days (${n>=10?'high':n>=4?'moderate':'low'} repeat risk)`:'unknown (unclassified)'}});
 
@@ -118,8 +119,9 @@ on('PATCH','/api/complaints/([\\w-]+)',W,({body,m,user})=>{const c=db.complaints
  if(body.text!==undefined){const t=String(body.text).trim();if(t.length<10||t.length>1000)throw bad(400,'Description must be 10-1000 characters');h('Description edited');c.text=t}
  markRepeat();save();return c});
 on('GET','/api/actions','any',()=>db.actions);
-on('POST','/api/actions',W,({body,user})=>{find(body.clusterKey);const iv=String(body.intervention||'').trim();if(iv.length<3)throw bad(400,'intervention required');const dl=body.deadline||null;if(dl&&!validDateOnly(dl))throw bad(400,'deadline must be a real calendar date in YYYY-MM-DD format');
- const a={id:'ACT-'+(db.actions.length+1),clusterKey:body.clusterKey,intervention:iv,owner:String(body.owner||user.u),department:String(body.department||'').slice(0,80),deadline:dl,costLakh:Math.max(0,+body.costLakh||0),status:'Planned',verified:false,createdAt:new Date().toISOString(),completedAt:null,feedback:''};db.actions.push(a);save();return a});
+on('POST','/api/actions',W,({body,user})=>{find(body.clusterKey);const iv=String(body.intervention||'').trim();if(iv.length<3||iv.length>200)throw bad(400,'intervention must be 3-200 characters');const dl=body.deadline||null;if(dl&&!validDateOnly(dl))throw bad(400,'deadline must be a real calendar date in YYYY-MM-DD format');
+ const cost=body.costLakh==null||body.costLakh===''?0:Number(body.costLakh);if(!Number.isFinite(cost)||cost<0||cost>1000000)throw bad(400,'costLakh must be a valid non-negative amount no greater than 1000000');
+ const a={id:'ACT-'+(db.actions.length+1),clusterKey:body.clusterKey,intervention:iv,owner:String(body.owner||user.u).slice(0,80),department:String(body.department||'').slice(0,80),deadline:dl,costLakh:+cost.toFixed(2),status:'Planned',verified:false,createdAt:new Date().toISOString(),completedAt:null,feedback:''};db.actions.push(a);save();return a});
 on('PATCH','/api/actions/([\\w-]+)',W,({body,m})=>{const a=db.actions.find(x=>x.id===m[1]);if(!a)throw bad(404,'Not found');if(body.status){if(!['Planned','In Progress','Done'].includes(body.status))throw bad(400,'Invalid status');a.status=body.status;a.completedAt=body.status==='Done'?new Date().toISOString():null;if(body.status!=='Done')a.verified=false}
  if(typeof body.verified==='boolean'){if(body.verified&&a.status!=='Done')throw bad(400,'Only completed actions can be verified');a.verified=body.verified}if(typeof body.feedback==='string')a.feedback=body.feedback.slice(0,500);save();return a});
 const KW={pothole:['pothole','road','gaddha'],garbage:['garbage','waste','trash','kachra'],leakage:['leak','water','pipe']},MAP={pothole:'Roads',garbage:'Sanitation',leakage:'Water'};
