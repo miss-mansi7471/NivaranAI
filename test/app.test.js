@@ -22,3 +22,6 @@ t.test('CSV cells neutralize spreadsheet formula prefixes',()=>{for(const value 
 
 t.test('invalid calendar dates are rejected',async()=>{const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test fix',deadline:'2026-02-31'}});a.equal(r.status,400)});
 t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/report.csv');a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\/csv/)});
+
+t.test('action rejects non-finite or excessive costs',async()=>{for(const cost of [NaN,Infinity,-1,1000001]){const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test cost',costLakh:cost}});a.equal(r.status,400)}});
+t.test('API rejects non-JSON request bodies',async()=>{const r=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'});a.equal(r.status,415)});
