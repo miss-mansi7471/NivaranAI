@@ -1,0 +1,18 @@
+const t=require('node:test'),a=require('node:assert'),{server,analyze,quality,simulate,priority}=require('../server.js');
+let base,tk;
+t.before(async()=>{await new Promise(r=>server.listen(0,r));base='http://localhost:'+server.address().port;
+ const r=await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})});tk=(await r.json()).token});
+t.after(()=>server.close());
+const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk},body:o.body&&JSON.stringify(o.body)});
+t.test('Hindi complaint classified',()=>{const r=analyze('तीन दिन से पानी नहीं आ रहा');a.equal(r.language,'Hindi');a.equal(r.category,'Water')});
+t.test('unrelated text not force-classified',()=>a.equal(analyze('hello there friend').category,null));
+t.test('bad login rejected',async()=>a.equal((await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'x',password:'y'})})).status,401));
+t.test('auth required',async()=>a.equal((await fetch(base+'/api/summary')).status,401));
+t.test('viewer cannot write',async()=>{const l=await(await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'viewer@nivaran.demo',password:'Demo@1234'})})).json();
+ a.equal((await fetch(base+'/api/complaints',{method:'POST',headers:{Authorization:'Bearer '+l.token},body:'{}'})).status,403)});
+t.test('complaint validation',async()=>a.equal((await call('/api/complaints',{method:'POST',body:{text:'short'}})).status,400));
+t.test('duplicate detection',async()=>{const r=await(await call('/api/analyze',{method:'POST',body:{text:'No water supply for 3 days, pipeline pressure is very low'}})).json();a.ok(r.duplicates.length&&r.duplicates[0].type==='duplicate')});
+t.test('simulator labels results simulated',()=>{const s=simulate('Bhopal|Ward 12 Arera Colony|Water');a.match(s.label,/SIMULATED/);a.ok(s.options.length>=2)});
+t.test('quality: closure != success',()=>{const q=quality();a.ok(q.find(x=>x.id==='ACT-1').score>=60);a.ok(q.find(x=>x.id==='ACT-2').score<30)});
+t.test('priority sorted + explained',()=>{const p=priority();a.ok(p[0].score>=p[1].score&&p[0].why.length>10)});
+t.test('evidence is honest demo mode',async()=>{const r=await(await call('/api/evidence',{method:'POST',body:{filename:'pothole1.png',dataUrl:'data:image/png;base64,AAAA'}})).json();a.equal(r.modelRun,false);a.equal(r.category,'Roads')});
