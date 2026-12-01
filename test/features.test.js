@@ -1,8 +1,8 @@
 process.env.DATA_DIR=require('os').tmpdir()+'/nv-'+process.pid;
 const t=require('node:test'),a=require('node:assert'),{server}=require('../server.js'),V=require('../public/voice.js');let base,tk;
-t.before(async()=>{await new Promise(r=>server.listen(0,r));base='http://localhost:'+server.address().port;tk=(await(await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})})).json()).token});
+t.before(async()=>{await new Promise(r=>server.listen(0,r));base='http://localhost:'+server.address().port;tk=(await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})})).json()).token});
 t.after(()=>server.close());
-const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk},body:o.body&&JSON.stringify(o.body)}),J=async(p,o)=>(await call(p,o)).json();
+const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk,...(o.body?{'Content-Type':'application/json'}:{})},body:o.body&&JSON.stringify(o.body)}),J=async(p,o)=>(await call(p,o)).json();
 t.test('voice navigation English and Hindi',()=>{a.equal(V.parseNav('open dashboard'),'dashboard');a.equal(V.parseNav('Open Connection Graph'),'graph');a.equal(V.parseNav('open predictive radar'),'radar');a.equal(V.parseNav('रिपोर्ट खोलो'),'reports');a.equal(V.parseNav('delete everything'),null)});
 t.test('voice summary in Hindi',()=>a.match(V.summary({id:'MP-1',category:'Water',severity:4,action:'x'},'hi-IN'),/पानी/));
 t.test('create complaint: voice channel, history, duplicates, unique ids',async()=>{const b={district:'Bhopal',ward:'Ward 12 Arera Colony',text:'No water supply for 3 days, pipeline pressure is very low',channel:'Voice'},c=await J('/api/complaints',{method:'POST',body:b}),d=await J('/api/complaints',{method:'POST',body:b});
