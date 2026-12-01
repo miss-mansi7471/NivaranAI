@@ -4,10 +4,12 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
 
 ## Run locally (Windows PowerShell)
     cd nivaranai
-    copy .env.example .env      # optional for local demo
-    # open http://localhost:8080   login: officer@nivaran.demo / Demo@1234 (admin@, viewer@ too)
-    # Local defaults are for development only; set AUTH_SECRET and DEMO_PASSWORD in production.
+    npm start
+    # open http://localhost:8080
+    # local demo login: officer@nivaran.demo / Demo@1234 (admin@ and viewer@ share it)
     npm test
+
+The built-in server does not auto-load .env; .env.example is a reference template. Local demo defaults are development-only. In production, configure AUTH_SECRET and DEMO_PASSWORD in the host's environment settings.
 
 ## GitHub
     git init; git add .; git commit -m "NivaranAI"; git branch -M main
