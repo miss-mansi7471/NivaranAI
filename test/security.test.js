@@ -2,7 +2,7 @@ process.env.DATA_DIR = require('os').tmpdir() + '/nivaran-security-' + process.p
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { server } = require('../server.js');
+const { server, rateLimited } = require('../server.js');
 
 let base;
 let adminToken;
@@ -119,3 +119,19 @@ test('signup rate limit blocks repeated attempts from one client', async () => {
   assert.deepEqual(attempts.map(response => response.status), [200, 200, 200, 200, 200, 429]);
 });
 
+
+test('login rejects overlong credentials before password hashing', async () => {
+  const response = await json('/api/login', JSON.stringify({
+    email: 'admin@nivaran.demo', password: 'x'.repeat(129)
+  }));
+  assert.equal(response.status, 400);
+});
+
+test('rate limiter keeps its in-memory key table bounded', () => {
+  const limiter = new Map();
+  assert.equal(rateLimited(limiter, 'first-client', 5, 60_000), false);
+  for (let i = 0; i < 6_000; i++) {
+    rateLimited(limiter, 'unique-client-' + i, 5, 60_000);
+  }
+  assert.ok(limiter.size <= 5_000);
+});
