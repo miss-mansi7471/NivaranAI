@@ -1,14 +1,14 @@
 const t=require('node:test'),a=require('node:assert'),{server,analyze,quality,simulate,priority,csvCell}=require('../server.js');
 let base,tk;
 t.before(async()=>{await new Promise(r=>server.listen(0,r));base='http://localhost:'+server.address().port;
- const r=await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})});tk=(await r.json()).token});
+ const r=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})});tk=(await r.json()).token});
 t.after(()=>server.close());
-const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk},body:o.body&&JSON.stringify(o.body)});
+const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk,...(o.body?{'Content-Type':'application/json'}:{})},body:o.body&&JSON.stringify(o.body)});
 t.test('Hindi complaint classified',()=>{const r=analyze('तीन दिन से पानी नहीं आ रहा');a.equal(r.language,'Hindi');a.equal(r.category,'Water')});
 t.test('unrelated text not force-classified',()=>a.equal(analyze('hello there friend').category,null));
 t.test('bad login rejected',async()=>a.equal((await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'x',password:'y'})})).status,401));
 t.test('auth required',async()=>a.equal((await fetch(base+'/api/summary')).status,401));
-t.test('viewer cannot write',async()=>{const l=await(await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'viewer@nivaran.demo',password:'Demo@1234'})})).json();
+t.test('viewer cannot write',async()=>{const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'viewer@nivaran.demo',password:'Demo@1234'})})).json();
  a.equal((await fetch(base+'/api/complaints',{method:'POST',headers:{Authorization:'Bearer '+l.token},body:'{}'})).status,403)});
 t.test('complaint validation',async()=>a.equal((await call('/api/complaints',{method:'POST',body:{text:'short'}})).status,400));
 t.test('duplicate detection',async()=>{const r=await(await call('/api/analyze',{method:'POST',body:{text:'No water supply for 3 days, pipeline pressure is very low'}})).json();a.ok(r.duplicates.length&&r.duplicates[0].type==='duplicate')});
