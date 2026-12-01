@@ -101,3 +101,10 @@ test('rejects non-JSON content types for request bodies', async () => {
   });
   assert.equal(response.status, 415);
 });
+test('HTTP server applies bounded request, header and keep-alive limits', () => {
+  assert.equal(server.requestTimeout, 30_000);
+  assert.equal(server.headersTimeout, 10_000);
+  assert.equal(server.keepAliveTimeout, 5_000);
+  assert.equal(server.maxHeadersCount, 100);
+  assert.equal(server.maxRequestsPerSocket, 1_000);
+});

@@ -148,6 +148,12 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://x'),s
    let body={};if(raw){try{body=JSON.parse(raw)}catch{throw bad(400,'Invalid JSON')}if(!body||typeof body!=='object'||Array.isArray(body))throw bad(400,'JSON body must be an object')}
    Promise.resolve().then(()=>f({body,q:u.searchParams,user,m:mm,ip:req.socket.remoteAddress})).then(out=>out&&out.csv?send(200,out.csv,'text/csv'):send(200,JSON.stringify(out))).catch(fail);return}
   throw bad(404,'Not found')}catch(e){fail(e)}})});
+// Bound slow/incomplete HTTP requests and oversized header sets.
+server.requestTimeout=30_000;
+server.headersTimeout=10_000;
+server.keepAliveTimeout=5_000;
+server.maxHeadersCount=100;
+server.maxRequestsPerSocket=1_000;
 load();
 if(require.main===module)server.listen(PORT,()=>console.log('NivaranAI on http://localhost:'+PORT+' (synthetic demo data)'));
 module.exports={server,analyze,jac,tok,quality,simulate,priority,csvCell};
