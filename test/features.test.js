@@ -19,4 +19,4 @@ t.test('action deadline validation and verification rule',async()=>{const k='Bho
 t.test('quality breakdown present',async()=>{const q=await J('/api/quality');a.ok(q.find(x=>x.id==='ACT-1').breakdown.verification===0)});
 t.test('evidence links to complaint',async()=>{const l=await J('/api/complaints?status=Pending'),r=await J('/api/evidence',{method:'POST',body:{filename:'garbage.jpg',dataUrl:'data:image/jpeg;base64,AAAA',complaintId:l[0].id}});a.equal(r.linked,l[0].id);a.equal(r.modelRun,false);a.equal((await J('/api/complaints/'+l[0].id)).evidence.length,1)});
 t.test('health reports AI config honestly',async()=>{const h=await(await fetch(base+'/api/health')).json();a.equal(h.gemini,false)});
-t.test('voice.js and index served',async()=>{a.equal((await fetch(base+'/voice.js')).status,200);a.match(await(await fetch(base+'/')).text(),/NivaranAI/)});
+t.test('voice.js and accessible index served',async()=>{a.equal((await fetch(base+'/voice.js')).status,200);const html=await(await fetch(base+'/')).text();a.match(html,/NivaranAI/);a.match(html,/Skip to main content/);a.match(html,/aria-current="page"/);a.match(html,/<main id="main" tabindex="-1">/)});
