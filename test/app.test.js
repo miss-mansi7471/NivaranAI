@@ -21,4 +21,4 @@ t.test('CSV cells quote delimiters and escape embedded quotes',()=>{a.equal(csvC
 t.test('CSV cells neutralize spreadsheet formula prefixes',()=>{for(const value of ['=1+1','+SUM(A1:A2)','-2+3','@SUM(A1)','  =cmd'])a.ok(csvCell(value).startsWith('\"\''));a.equal(csvCell('Bhopal'),'\"Bhopal\"')});
 
 t.test('invalid calendar dates are rejected',async()=>{const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test fix',deadline:'2026-02-31'}});a.equal(r.status,400)});
-t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/report.csv');a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\\/csv/)});
+t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/report.csv');a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\/csv/)});
