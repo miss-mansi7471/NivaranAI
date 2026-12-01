@@ -1,4 +1,4 @@
-const t=require('node:test'),a=require('node:assert'),{server,analyze,quality,simulate,priority}=require('../server.js');
+const t=require('node:test'),a=require('node:assert'),{server,analyze,quality,simulate,priority,csvCell}=require('../server.js');
 let base,tk;
 t.before(async()=>{await new Promise(r=>server.listen(0,r));base='http://localhost:'+server.address().port;
  const r=await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'officer@nivaran.demo',password:'Demo@1234'})});tk=(await r.json()).token});
@@ -16,3 +16,6 @@ t.test('simulator labels results simulated',()=>{const s=simulate('Bhopal|Ward 1
 t.test('quality: closure != success',()=>{const q=quality();a.ok(q.find(x=>x.id==='ACT-1').score>=60);a.ok(q.find(x=>x.id==='ACT-2').score<30)});
 t.test('priority sorted + explained',()=>{const p=priority();a.ok(p[0].score>=p[1].score&&p[0].why.length>10)});
 t.test('evidence is honest demo mode',async()=>{const r=await(await call('/api/evidence',{method:'POST',body:{filename:'pothole1.png',dataUrl:'data:image/png;base64,AAAA'}})).json();a.equal(r.modelRun,false);a.equal(r.category,'Roads')});
+
+t.test('CSV cells quote delimiters and escape embedded quotes',()=>{a.equal(csvCell('Ward, "12"'),'\"Ward, \"\"12\"\"\"')});
+t.test('CSV cells neutralize spreadsheet formula prefixes',()=>{for(const value of ['=1+1','+SUM(A1:A2)','-2+3','@SUM(A1)','  =cmd'])a.ok(csvCell(value).startsWith('\"\''));a.equal(csvCell('Bhopal'),'\"Bhopal\"')});
