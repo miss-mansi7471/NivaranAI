@@ -97,12 +97,13 @@ const R=[],on=(m,p,role,f)=>R.push([m,new RegExp('^'+p+'$'),role,f]);
 const W=['officer','admin','department'];
 const COMPLAINT_CREATORS=['officer','admin','department','citizen'];
 const ANALYSTS=['admin','viewer'];
+const CLUSTER_USERS=['admin','department','viewer'];
 const ANALYZE_USERS=['officer','admin','department','viewer'];
 const MAP_USERS=['officer','admin','viewer'];
 on('POST','/api/login',null,({body,ip})=>{if(rateLimited(tries,String(ip||'unknown'),10,5*60*1000))throw bad(429,'Too many attempts. Try later.');
  const u=USERS[String(body.email||'').toLowerCase()],ok=crypto.timingSafeEqual(H(body.password||''),PH);if(!u||!ok)throw bad(401,'Invalid credentials');return{token:sign({u:body.email,r:u[0],d:u[2]||null,exp:Date.now()+8*36e5}),user:{email:body.email,role:u[0],name:u[1],department:u[2]||null}}});
 on('GET','/api/health',null,()=>({ok:true,gemini:!!process.env.GEMINI_API_KEY,storage:'local-json-file'}));
-on('GET','/api/summary',ANALYSTS,()=>summary());on('GET','/api/loop',ANALYSTS,()=>loop());on('GET','/api/clusters',ANALYSTS,()=>clusters());on('GET','/api/radar',ANALYSTS,()=>radar());on('GET','/api/priority',ANALYSTS,({q})=>priority({district:q.get('district')||undefined,ward:q.get('ward')||undefined,category:q.get('category')||undefined}));on('GET','/api/quality',ANALYSTS,()=>qualityPlus());on('GET','/api/map',MAP_USERS,mapRoute);
+on('GET','/api/summary',ANALYSTS,()=>summary());on('GET','/api/loop',ANALYSTS,()=>loop());on('GET','/api/clusters',CLUSTER_USERS,({user})=>{const c=clusters();return user.r==='department'?c.filter(x=>x.department===user.d):c});on('GET','/api/radar',ANALYSTS,()=>radar());on('GET','/api/priority',ANALYSTS,({q})=>priority({district:q.get('district')||undefined,ward:q.get('ward')||undefined,category:q.get('category')||undefined}));on('GET','/api/quality',ANALYSTS,()=>qualityPlus());on('GET','/api/map',MAP_USERS,mapRoute);
 on('GET','/api/locations','any',()=>LOC.map(([district,ward,population])=>({district,ward,population})));
 on('GET','/api/graph',ANALYSTS,({q})=>graph(q.get('cluster')));
 on('POST','/api/simulate',ANALYSTS,({body})=>simulate(body.clusterKey,body));
@@ -122,10 +123,10 @@ on('PATCH','/api/complaints/([\\w-]+)',W,({body,m,user})=>{const c=db.complaints
  if(body.status!==undefined){if(!['Pending','In Progress','Resolved'].includes(body.status))throw bad(400,'Invalid status');h(`Status ${c.status} -> ${body.status}`);c.status=body.status}
  if(body.text!==undefined){const t=String(body.text).trim();if(t.length<10||t.length>1000)throw bad(400,'Description must be 10-1000 characters');h('Description edited');c.text=t}
  markRepeat();save();return c});
-on('GET','/api/actions',W,({user})=>db.actions.filter(a=>user.r!=='department'||a.department===user.d||a.department===''));
-on('POST','/api/actions',W,({body,user})=>{find(body.clusterKey);const iv=String(body.intervention||'').trim();if(iv.length<3||iv.length>200)throw bad(400,'intervention must be 3-200 characters');const dl=body.deadline||null;if(dl&&!validDateOnly(dl))throw bad(400,'deadline must be a real calendar date in YYYY-MM-DD format');
+on('GET','/api/actions',W,({user})=>db.actions.filter(a=>user.r!=='department'||a.department===user.d||(!a.department&&CATS[a.clusterKey.split('|')[2]]?.dept===user.d)));
+on('POST','/api/actions',W,({body,user})=>{const cluster=find(body.clusterKey);if(user.r==='department'&&cluster.department!==user.d)throw bad(403,'This cluster belongs to another department');const iv=String(body.intervention||'').trim();if(iv.length<3||iv.length>200)throw bad(400,'intervention must be 3-200 characters');const dl=body.deadline||null;if(dl&&!validDateOnly(dl))throw bad(400,'deadline must be a real calendar date in YYYY-MM-DD format');
  const cost=body.costLakh==null||body.costLakh===''?0:Number(body.costLakh);if(!Number.isFinite(cost)||cost<0||cost>1000000)throw bad(400,'costLakh must be a valid non-negative amount no greater than 1000000');
- const a={id:'ACT-'+(db.actions.length+1),clusterKey:body.clusterKey,intervention:iv,owner:String(body.owner||user.u).slice(0,80),department:String(body.department||'').slice(0,80),deadline:dl,costLakh:+cost.toFixed(2),status:'Planned',verified:false,createdAt:new Date().toISOString(),completedAt:null,feedback:''};db.actions.push(a);save();return a});
+ const a={id:'ACT-'+(db.actions.length+1),clusterKey:body.clusterKey,intervention:iv,owner:String(body.owner||user.u).slice(0,80),department:String(body.department||user.d||'').slice(0,80),deadline:dl,costLakh:+cost.toFixed(2),status:'Planned',verified:false,createdAt:new Date().toISOString(),completedAt:null,feedback:''};db.actions.push(a);save();return a});
 on('PATCH','/api/actions/([\\w-]+)',W,({body,m})=>{const a=db.actions.find(x=>x.id===m[1]);if(!a)throw bad(404,'Not found');if(body.status){if(!['Planned','In Progress','Done'].includes(body.status))throw bad(400,'Invalid status');a.status=body.status;a.completedAt=body.status==='Done'?new Date().toISOString():null;if(body.status!=='Done')a.verified=false}
  if(typeof body.verified==='boolean'){if(body.verified&&a.status!=='Done')throw bad(400,'Only completed actions can be verified');a.verified=body.verified}if(typeof body.feedback==='string')a.feedback=body.feedback.slice(0,500);save();return a});
 const KW={pothole:['pothole','road','gaddha'],garbage:['garbage','waste','trash','kachra'],leakage:['leak','water','pipe']},MAP={pothole:'Roads',garbage:'Sanitation',leakage:'Water'};
