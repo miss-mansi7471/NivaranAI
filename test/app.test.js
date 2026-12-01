@@ -14,6 +14,8 @@ t.test('citizen sees only their own complaints and cannot access analytics',asyn
  const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'citizen@nivaran.demo',password:'Demo@1234'})})).json(),h={Authorization:'Bearer '+l.token,'Content-Type':'application/json'};
  a.equal((await fetch(base+'/api/summary',{headers:h})).status,403);
  a.equal((await fetch(base+'/api/actions',{headers:h})).status,403);
+ a.equal((await fetch(base+'/api/clusters',{headers:h})).status,403);
+ a.equal((await fetch(base+'/api/report.csv',{headers:h})).status,403);
  const created=await fetch(base+'/api/complaints',{method:'POST',headers:h,body:JSON.stringify({district:'Bhopal',ward:'Ward 12 Arera Colony',text:'No water supply for 3 days, pipeline pressure is very low'})});
  a.equal(created.status,200);const c=await created.json();a.equal(c.createdBy,'citizen@nivaran.demo');
  const own=await fetch(base+'/api/complaints',{headers:h});const list=await own.json();a.ok(list.some(x=>x.id===c.id));a.ok(list.every(x=>x.createdBy==='citizen@nivaran.demo'));
@@ -22,6 +24,9 @@ t.test('citizen sees only their own complaints and cannot access analytics',asyn
 t.test('department officer is restricted to department complaints',async()=>{
  const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'department@nivaran.demo',password:'Demo@1234'})})).json(),h={Authorization:'Bearer '+l.token};
  a.equal(l.user.department,'Water Supply');const r=await fetch(base+'/api/complaints',{headers:h}),list=await r.json();a.ok(list.length);a.ok(list.every(c=>c.department==='Water Supply'));
+ a.equal((await fetch(base+'/api/clusters',{headers:h})).status,403);
+ a.equal((await fetch(base+'/api/summary',{headers:h})).status,403);
+ a.equal((await fetch(base+'/api/analyze',{method:'POST',headers:{...h,'Content-Type':'application/json'},body:JSON.stringify({text:'तीन दिन से पानी नहीं आ रहा'})})).status,200);
 });
 t.test('complaint validation',async()=>a.equal((await call('/api/complaints',{method:'POST',body:{text:'short'}})).status,400));
 t.test('duplicate detection',async()=>{const r=await(await call('/api/analyze',{method:'POST',body:{text:'No water supply for 3 days, pipeline pressure is very low'}})).json();a.ok(r.duplicates.length&&r.duplicates[0].type==='duplicate')});
