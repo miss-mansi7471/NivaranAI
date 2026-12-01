@@ -17,6 +17,7 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
 - `viewer@nivaran.demo` — read-only analyst workspace.
 
 All demo roles use `Demo@1234` locally. In production, set a strong `DEMO_PASSWORD`. Citizens can create accounts through Sign Up; new accounts are always assigned the Citizen role. Staff/admin/analyst roles remain provisioned demo accounts and cannot be self-selected during registration. Registered accounts are stored in the same JSON database as demo records. This is not a verified government identity system.
+    npm run check
     npm test
 
 The built-in server does not auto-load .env; .env.example is a reference template. Local demo defaults are development-only. In production, configure AUTH_SECRET and DEMO_PASSWORD in the host's environment settings.
