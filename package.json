@@ -1,1 +1,15 @@
-{"name":"nivaranai","version":"1.0.0","description":"Predict. Prevent. Prove. Grievance root-cause intelligence (synthetic demo data)","main":"server.js","scripts":{"start":"node server.js","test":"node --test"},"engines":{"node":">=20"},"license":"MIT"}
+{
+  "name": "nivaranai",
+  "version": "1.0.0",
+  "description": "Predict. Prevent. Prove. Grievance root-cause intelligence (synthetic demo data)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test",
+    "check": "node --check server.js && node --check public/voice.js && node --check test/app.test.js && node --check test/features.test.js && node --check test/security.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
