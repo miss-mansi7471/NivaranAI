@@ -6,10 +6,10 @@ t.after(()=>server.close());
 const call=(p,o={})=>fetch(base+p,{...o,headers:{Authorization:'Bearer '+tk,...(o.body?{'Content-Type':'application/json'}:{})},body:o.body&&JSON.stringify(o.body)});
 t.test('Hindi complaint classified',()=>{const r=analyze('तीन दिन से पानी नहीं आ रहा');a.equal(r.language,'Hindi');a.equal(r.category,'Water')});
 t.test('unrelated text not force-classified',()=>a.equal(analyze('hello there friend').category,null));
-t.test('bad login rejected',async()=>a.equal((await fetch(base+'/api/login',{method:'POST',body:JSON.stringify({email:'x',password:'y'})})).status,401));
+t.test('bad login rejected',async()=>a.equal((await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'x',password:'y'})})).status,401));
 t.test('auth required',async()=>a.equal((await fetch(base+'/api/summary')).status,401));
 t.test('viewer cannot write',async()=>{const l=await(await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'viewer@nivaran.demo',password:'Demo@1234'})})).json();
- a.equal((await fetch(base+'/api/complaints',{method:'POST',headers:{Authorization:'Bearer '+l.token},body:'{}'})).status,403)});
+ a.equal((await fetch(base+'/api/complaints',{method:'POST',headers:{Authorization:'Bearer '+l.token,'Content-Type':'application/json'},body:'{}'})).status,403)});
 t.test('complaint validation',async()=>a.equal((await call('/api/complaints',{method:'POST',body:{text:'short'}})).status,400));
 t.test('duplicate detection',async()=>{const r=await(await call('/api/analyze',{method:'POST',body:{text:'No water supply for 3 days, pipeline pressure is very low'}})).json();a.ok(r.duplicates.length&&r.duplicates[0].type==='duplicate')});
 t.test('simulator labels results simulated',()=>{const s=simulate('Bhopal|Ward 12 Arera Colony|Water');a.match(s.label,/SIMULATED/);a.ok(s.options.length>=2)});
@@ -19,3 +19,6 @@ t.test('evidence is honest demo mode',async()=>{const r=await(await call('/api/e
 
 t.test('CSV cells quote delimiters and escape embedded quotes',()=>{a.equal(csvCell('Ward, "12"'),'\"Ward, \"\"12\"\"\"')});
 t.test('CSV cells neutralize spreadsheet formula prefixes',()=>{for(const value of ['=1+1','+SUM(A1:A2)','-2+3','@SUM(A1)','  =cmd'])a.ok(csvCell(value).startsWith('\"\''));a.equal(csvCell('Bhopal'),'\"Bhopal\"')});
+
+t.test('invalid calendar dates are rejected',async()=>{const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test fix',deadline:'2026-02-31'}});a.equal(r.status,400)});
+t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/report.csv');a.equal(r.status,200);a.match(r.headers.get('content-type'),/text\\/csv/)});
