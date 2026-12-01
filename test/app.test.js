@@ -25,3 +25,5 @@ t.test('CSV report has formula-safe cells',async()=>{const r=await call('/api/re
 
 t.test('action rejects non-finite or excessive costs',async()=>{for(const cost of ['Infinity',-1,1000001]){const r=await call('/api/actions',{method:'POST',body:{clusterKey:'Bhopal|Ward 12 Arera Colony|Water',intervention:'Test cost',costLakh:cost}});a.equal(r.status,400)}});
 t.test('API rejects non-JSON request bodies',async()=>{const r=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'});a.equal(r.status,415)});
+
+t.test('security headers are present on API responses',async()=>{const r=await fetch(base+'/api/health');a.equal(r.headers.get('x-content-type-options'),'nosniff');a.equal(r.headers.get('x-frame-options'),'DENY');a.equal(r.headers.get('cache-control'),'no-store');a.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/)});
