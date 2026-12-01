@@ -6,7 +6,16 @@ Zero-dependency Node 20+ app (built-in `http`), static SPA, JSON-file store.
     cd nivaranai
     npm start
     # open http://localhost:8080
-    # local demo login: officer@nivaran.demo / Demo@1234 (admin@ and viewer@ share it)
+    # local demo password: Demo@1234 (all demo roles share it; production uses DEMO_PASSWORD)
+
+## Demo roles
+- `admin@nivaran.demo` — district-wide overview and system operations.
+- `department@nivaran.demo` — Water Supply department workspace and assigned complaints.
+- `officer@nivaran.demo` — field operations, complaint updates and evidence linking.
+- `citizen@nivaran.demo` — submit complaints and track only complaints created by that account.
+- `viewer@nivaran.demo` — read-only analyst workspace.
+
+All demo roles use `Demo@1234` locally. In production, set a strong `DEMO_PASSWORD`. These are fixed demonstration identities, not a public registration or real government identity-verification system.
     npm test
 
 The built-in server does not auto-load .env; .env.example is a reference template. Local demo defaults are development-only. In production, configure AUTH_SECRET and DEMO_PASSWORD in the host's environment settings.
